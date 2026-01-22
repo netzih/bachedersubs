@@ -350,6 +350,8 @@ function renderTimeEntries(entries) {
     }
 
     entries.forEach(entry => {
+        // Convert is_paid to boolean (SQLite returns 0/1 as strings)
+        const isPaid = Number(entry.is_paid) === 1;
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${formatDate(entry.work_date)}</td>
@@ -361,16 +363,16 @@ function renderTimeEntries(entries) {
             <td>${formatCurrency(entry.hourly_rate)}</td>
             <td>${formatCurrency(entry.amount)}</td>
             <td>
-                <span class="badge ${entry.is_paid ? 'badge-paid' : 'badge-unpaid'}">
-                    ${entry.is_paid ? 'Paid' : 'Unpaid'}
+                <span class="badge ${isPaid ? 'badge-paid' : 'badge-unpaid'}">
+                    ${isPaid ? 'Paid' : 'Unpaid'}
                 </span>
             </td>
             <td>${escapeHtml(entry.notes || '-')}</td>
             <td>
                 <button class="btn btn-sm btn-primary" onclick="editTimeEntry(${entry.id}, '${escapeHtml(entry.substitute_name)}', ${entry.teacher_id}, '${entry.work_date}', '${entry.start_time}', '${entry.end_time}', '${escapeHtml(entry.notes || '')}')">Edit</button>
-                <button class="btn btn-sm ${entry.is_paid ? 'btn-secondary' : 'btn-success'}"
-                        onclick="togglePaid(${entry.id}, ${!entry.is_paid})">
-                    ${entry.is_paid ? 'Mark Unpaid' : 'Mark Paid'}
+                <button class="btn btn-sm ${isPaid ? 'btn-secondary' : 'btn-success'}"
+                        onclick="togglePaid(${entry.id}, ${!isPaid})">
+                    ${isPaid ? 'Mark Unpaid' : 'Mark Paid'}
                 </button>
                 <button class="btn btn-sm btn-danger" onclick="deleteEntry(${entry.id})">Delete</button>
             </td>
@@ -776,10 +778,10 @@ async function viewSubstituteDetails(substituteId) {
         // Filter entries for this substitute
         const substituteEntries = entriesData.entries.filter(e => e.substitute_name === substitute.name);
 
-        // Calculate stats
+        // Calculate stats (convert is_paid to number for proper comparison - SQLite returns 0/1 as strings)
         const totalHours = substituteEntries.reduce((sum, e) => sum + parseFloat(e.hours), 0);
-        const unpaidEntries = substituteEntries.filter(e => !e.is_paid);
-        const paidEntries = substituteEntries.filter(e => e.is_paid);
+        const unpaidEntries = substituteEntries.filter(e => Number(e.is_paid) !== 1);
+        const paidEntries = substituteEntries.filter(e => Number(e.is_paid) === 1);
         const unpaidHours = unpaidEntries.reduce((sum, e) => sum + parseFloat(e.hours), 0);
         const amountOwed = unpaidEntries.reduce((sum, e) => sum + parseFloat(e.amount), 0);
         const amountPaid = paidEntries.reduce((sum, e) => sum + parseFloat(e.amount), 0);
@@ -808,22 +810,24 @@ async function viewSubstituteDetails(substituteId) {
             tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">No entries found</td></tr>';
         } else {
             recentEntries.forEach(entry => {
+                // Convert is_paid to boolean (SQLite returns 0/1 as strings)
+                const isPaid = Number(entry.is_paid) === 1;
                 const row = document.createElement('tr');
                 row.innerHTML = `
                     <td>
-                        ${!entry.is_paid ? `<input type="checkbox" class="modal-entry-checkbox" data-entry-id="${entry.id}" onchange="updateModalSelectionCount()">` : ''}
+                        ${!isPaid ? `<input type="checkbox" class="modal-entry-checkbox" data-entry-id="${entry.id}" onchange="updateModalSelectionCount()">` : ''}
                     </td>
                     <td>${formatDate(entry.work_date)}</td>
                     <td>${escapeHtml(entry.teacher_name)}</td>
                     <td>${entry.hours}</td>
                     <td>${formatCurrency(entry.amount)}</td>
                     <td>
-                        <span class="badge ${entry.is_paid ? 'badge-paid' : 'badge-unpaid'}">
-                            ${entry.is_paid ? 'Paid' : 'Unpaid'}
+                        <span class="badge ${isPaid ? 'badge-paid' : 'badge-unpaid'}">
+                            ${isPaid ? 'Paid' : 'Unpaid'}
                         </span>
                     </td>
                     <td>
-                        ${!entry.is_paid ? `<button class="btn btn-sm btn-success" onclick="markPaidFromModal(${entry.id})">Mark Paid</button>` : '<span style="color: #888;">-</span>'}
+                        ${!isPaid ? `<button class="btn btn-sm btn-success" onclick="markPaidFromModal(${entry.id})">Mark Paid</button>` : '<span style="color: #888;">-</span>'}
                     </td>
                 `;
                 tbody.appendChild(row);
