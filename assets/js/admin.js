@@ -761,6 +761,9 @@ async function viewSubstituteDetails(substituteId) {
             return;
         }
 
+        // Store current substitute ID for refreshing modal after payment actions
+        currentSubstituteId = substituteId;
+
         // Load time entries for this substitute
         const entriesResponse = await fetch(`/api/time_entries.php?action=list`);
         const entriesData = await entriesResponse.json();
@@ -796,12 +799,20 @@ async function viewSubstituteDetails(substituteId) {
         const tbody = document.getElementById('subDetailsEntriesBody');
         tbody.innerHTML = '';
 
+        // Reset selection state
+        document.getElementById('selectAllModalEntries').checked = false;
+        document.getElementById('bulkMarkPaidBtn').style.display = 'none';
+        document.getElementById('selectedCount').textContent = '0';
+
         if (recentEntries.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">No entries found</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">No entries found</td></tr>';
         } else {
             recentEntries.forEach(entry => {
                 const row = document.createElement('tr');
                 row.innerHTML = `
+                    <td>
+                        ${!entry.is_paid ? `<input type="checkbox" class="modal-entry-checkbox" data-entry-id="${entry.id}" onchange="updateModalSelectionCount()">` : ''}
+                    </td>
                     <td>${formatDate(entry.work_date)}</td>
                     <td>${escapeHtml(entry.teacher_name)}</td>
                     <td>${entry.hours}</td>
@@ -810,6 +821,9 @@ async function viewSubstituteDetails(substituteId) {
                         <span class="badge ${entry.is_paid ? 'badge-paid' : 'badge-unpaid'}">
                             ${entry.is_paid ? 'Paid' : 'Unpaid'}
                         </span>
+                    </td>
+                    <td>
+                        ${!entry.is_paid ? `<button class="btn btn-sm btn-success" onclick="markPaidFromModal(${entry.id})">Mark Paid</button>` : '<span style="color: #888;">-</span>'}
                     </td>
                 `;
                 tbody.appendChild(row);
@@ -822,6 +836,96 @@ async function viewSubstituteDetails(substituteId) {
     } catch (error) {
         console.error('Error loading substitute details:', error);
         alert('An error occurred while loading substitute details');
+    }
+}
+
+// Store current substitute ID for refreshing modal after payment actions
+let currentSubstituteId = null;
+
+function toggleSelectAllModalEntries(selectAllCheckbox) {
+    const checkboxes = document.querySelectorAll('.modal-entry-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = selectAllCheckbox.checked;
+    });
+    updateModalSelectionCount();
+}
+
+function updateModalSelectionCount() {
+    const checkboxes = document.querySelectorAll('.modal-entry-checkbox:checked');
+    const count = checkboxes.length;
+    document.getElementById('selectedCount').textContent = count;
+    document.getElementById('bulkMarkPaidBtn').style.display = count > 0 ? 'inline-block' : 'none';
+
+    // Update select all checkbox state
+    const allCheckboxes = document.querySelectorAll('.modal-entry-checkbox');
+    const selectAllCheckbox = document.getElementById('selectAllModalEntries');
+    if (allCheckboxes.length > 0) {
+        selectAllCheckbox.checked = checkboxes.length === allCheckboxes.length;
+        selectAllCheckbox.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+    }
+}
+
+async function markPaidFromModal(entryId) {
+    try {
+        const response = await fetch('/api/time_entries.php?action=mark_paid', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ entry_id: entryId, is_paid: true })
+        });
+
+        const data = await response.json();
+        if (data.success) {
+            // Refresh the modal to show updated status
+            if (currentSubstituteId) {
+                viewSubstituteDetails(currentSubstituteId);
+            }
+            // Also refresh main dashboard data
+            loadTimeEntries();
+            loadStats();
+        } else {
+            alert(data.message || 'Failed to mark entry as paid');
+        }
+    } catch (error) {
+        console.error('Error marking entry as paid:', error);
+        alert('An error occurred while marking entry as paid');
+    }
+}
+
+async function bulkMarkPaidFromModal() {
+    const checkboxes = document.querySelectorAll('.modal-entry-checkbox:checked');
+    const entryIds = Array.from(checkboxes).map(cb => parseInt(cb.dataset.entryId));
+
+    if (entryIds.length === 0) {
+        alert('No entries selected');
+        return;
+    }
+
+    if (!confirm(`Mark ${entryIds.length} ${entryIds.length === 1 ? 'entry' : 'entries'} as paid?`)) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/time_entries.php?action=bulk_mark_paid', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ entry_ids: entryIds, is_paid: true })
+        });
+
+        const data = await response.json();
+        if (data.success) {
+            // Refresh the modal to show updated status
+            if (currentSubstituteId) {
+                viewSubstituteDetails(currentSubstituteId);
+            }
+            // Also refresh main dashboard data
+            loadTimeEntries();
+            loadStats();
+        } else {
+            alert(data.message || 'Failed to mark entries as paid');
+        }
+    } catch (error) {
+        console.error('Error marking entries as paid:', error);
+        alert('An error occurred while marking entries as paid');
     }
 }
 

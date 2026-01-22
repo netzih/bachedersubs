@@ -372,6 +372,44 @@ try {
             sendJson(['success' => true, 'message' => 'Payment status updated']);
             break;
 
+        case 'bulk_mark_paid':
+            // Admin only
+            if (!$auth->isAdmin()) {
+                sendJson(['success' => false, 'message' => 'Admin access required'], 403);
+            }
+
+            if ($method !== 'POST') {
+                sendJson(['success' => false, 'message' => 'Method not allowed'], 405);
+            }
+
+            $data = getJsonInput();
+            $entryIds = $data['entry_ids'] ?? [];
+            $isPaid = boolval($data['is_paid'] ?? true);
+
+            if (!is_array($entryIds) || empty($entryIds)) {
+                sendJson(['success' => false, 'message' => 'No entries selected']);
+            }
+
+            // Validate all IDs are integers
+            $validIds = array_filter(array_map('intval', $entryIds), function($id) {
+                return $id > 0;
+            });
+
+            if (empty($validIds)) {
+                sendJson(['success' => false, 'message' => 'Invalid entry IDs']);
+            }
+
+            $paidAt = $isPaid ? getNow() : null;
+            $placeholders = implode(',', array_fill(0, count($validIds), '?'));
+
+            $stmt = $db->prepare("UPDATE time_entries SET is_paid = ?, paid_at = ? WHERE id IN ($placeholders)");
+            $params = array_merge([$isPaid ? 1 : 0, $paidAt], $validIds);
+            $stmt->execute($params);
+
+            $count = $stmt->rowCount();
+            sendJson(['success' => true, 'message' => "$count entries marked as " . ($isPaid ? 'paid' : 'unpaid')]);
+            break;
+
         case 'delete':
             // Admin or entry owner can delete
             if (!$auth->isLoggedIn()) {

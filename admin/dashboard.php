@@ -327,16 +327,25 @@ $user = $auth->getCurrentUser();
             </div>
 
             <div class="details-section">
-                <h4>Recent Time Entries</h4>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <h4 style="margin: 0;">Recent Time Entries</h4>
+                    <button type="button" class="btn btn-success btn-sm" id="bulkMarkPaidBtn" onclick="bulkMarkPaidFromModal()" style="display: none;">
+                        Mark Selected as Paid (<span id="selectedCount">0</span>)
+                    </button>
+                </div>
                 <div class="table-container">
                     <table id="subDetailsEntriesTable">
                         <thead>
                             <tr>
+                                <th style="width: 30px;">
+                                    <input type="checkbox" id="selectAllModalEntries" onchange="toggleSelectAllModalEntries(this)">
+                                </th>
                                 <th>Date</th>
                                 <th>Teacher</th>
                                 <th>Hours</th>
                                 <th>Amount</th>
                                 <th>Status</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
                         <tbody id="subDetailsEntriesBody">
